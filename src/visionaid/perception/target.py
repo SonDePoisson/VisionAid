@@ -40,6 +40,7 @@ class TargetSheet:
     spoken: str = ""  # nom prononcé dans les annonces (« la gourde »)
     plural: bool = False
     feminine: bool = False  # accord des textes de l'application (« trouvée »)
+    spoken_category: str = ""  # objet quelconque de la catégorie (« une gourde ou une bouteille »)
 
 
 def normalize(text: str) -> str:
@@ -70,6 +71,22 @@ def spoken_from_label(label: str) -> str:
     return label
 
 
+def indefinite(spoken: str) -> str:
+    """« la gourde » → « une gourde », « les clés » → « des clés » (objet de la catégorie)."""
+    for art, ind in (("la ", "une "), ("le ", "un "), ("les ", "des "), ("l'", "un ")):
+        if spoken.lower().startswith(art):
+            return ind + spoken[len(art) :]
+    return spoken
+
+
+def yours(spoken: str) -> str:
+    """« la gourde » → « ta gourde », « les clés » → « tes clés » (objet de la personne)."""
+    for art, pos in (("la ", "ta "), ("le ", "ton "), ("les ", "tes "), ("l'", "ton ")):
+        if spoken.lower().startswith(art):
+            return pos + spoken[len(art) :]
+    return spoken
+
+
 def load_sheets(directory: str | Path | None = None) -> list[TargetSheet]:
     """Toutes les fiches du dossier, triées par nom."""
     d = resolve_path(directory or "config/targets")
@@ -93,6 +110,7 @@ def load_sheets(directory: str | Path | None = None) -> list[TargetSheet]:
                 spoken,
                 bool(y.get("plural", False)),
                 bool(y.get("feminine", spoken.startswith("la "))),
+                str(y.get("spoken_category") or ""),
             )
         )
     return sheets
@@ -204,18 +222,61 @@ def resolve_target(
     )
 
 
+POSSESSIVES = {"ma", "mon", "mes"}
+
+
+def is_personal(query: str) -> bool:
+    """« où est ma gourde » → True ; « je cherche une gourde », « une bouteille » → False."""
+    return bool(set(normalize(query).split()) & POSSESSIVES)
+
+
+def reference_photos(raw: dict) -> list[Path]:
+    """Photos de l'objet personnel dans la base d'images de l'utilisateur (`paths.ref_dir`)."""
+    p = raw.get("paths") or {}
+    if not p.get("ref_dir") or not p.get("ref_glob"):
+        return []
+    return sorted(resolve_path(p["ref_dir"]).glob(str(p["ref_glob"])))
+
+
+def command_query(texts, sheet: TargetSheet) -> str:
+    """Demande transmise pour une phrase reconnue : le nom de la fiche, avec le possessif si la
+    personne l'a dit (« ma gourde » → mode photos possible ; « une gourde » → « la gourde »,
+    catégorie). Ne dépend pas de la transcription exacte retenue parmi les alternatives."""
+    if isinstance(texts, str):
+        texts = [texts]
+    return sheet.label if any(is_personal(t) for t in texts if t) else sheet.spoken
+
+
+def search_mode(raw: dict, query: str) -> str:
+    """`photos` : l'utilisateur cherche *son* objet et en a des photos ; `category` sinon.
+
+    « Ma gourde » avec des photos de sa gourde : c'est celle-là qu'on cherche (ReID). Sans photo,
+    ou « une gourde », « une bouteille » : n'importe quel objet de la catégorie.
+    """
+    return "photos" if is_personal(query) and reference_photos(raw) else "category"
+
+
 def apply_target(raw: dict, query: str | None) -> dict:
-    """Applique la fiche correspondant à `query` (ou `raw['target']['query']`) à une config brute."""
+    """Applique la fiche correspondant à `query` (ou `raw['target']['query']`) à une config brute.
+
+    Le mode de recherche (objet personnel sur photos, ou catégorie) est choisi d'après la phrase
+    et les photos disponibles (`search_mode`) ; une surcharge explicite de `reid.text_only`
+    (ligne de commande) prime, car `load_raw` réapplique les surcharges après la fiche.
+    """
     q = query if query is not None else (raw.get("target") or {}).get("query")
     if not q:
         return raw
     sheet = resolve_target(q, (raw.get("target") or {}).get("sheets_dir"))
     _deep_update(raw, yaml.safe_load(yaml.safe_dump(sheet.overrides)) or {})
+    mode = search_mode(raw, q)
+    raw.setdefault("reid", {})["text_only"] = mode == "category"
     raw.setdefault("target", {})
+    raw["target"]["mode"] = mode
     raw["target"]["query"] = q
     raw["target"]["name"] = sheet.name
     raw["target"]["label"] = sheet.label
     raw["target"]["spoken"] = sheet.spoken
+    raw["target"]["spoken_category"] = sheet.spoken_category or indefinite(sheet.spoken)
     raw["target"]["plural"] = sheet.plural
     return raw
 

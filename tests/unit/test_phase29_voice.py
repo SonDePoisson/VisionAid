@@ -273,7 +273,8 @@ def test_live_guidance_block_idle_then_search():
     cmd = VoiceCommand(0.0, 1, "search", "ma gourde", "ma gourde", "gourde", "la gourde", seq=1)
     out = blk.process({"pose_world": Pose(0.1, 1, T_facing(0)), "command": cmd})
     assert out["sound"].mode == "search"
-    assert out["sound"].speech.startswith("Je cherche la gourde")
+    # « ma gourde » : « ta gourde » (photos) ou « une gourde… » (sans photo) selon data/ref
+    assert out["sound"].speech.startswith("Je ") and "gourde" in out["sound"].speech
     first_id = out["sound"].speech_id
     bad = VoiceCommand(0.0, 1, "unknown", "licorne", seq=2)
     blk.process({"pose_world": Pose(1.5, 2, T_facing(0)), "command": bad})

@@ -340,8 +340,15 @@ def main(argv=None) -> dict:
     ap.add_argument(
         "--demo",
         action="store_true",
-        help="démo : un seul objet de la catégorie dans la pièce (une seule bouteille) ; il est "
-        "reconnu dès sa détection, sans photos de référence ni couleur",
+        help="force le mode catégorie (n'importe quel objet de la catégorie, sans photo ni "
+        "couleur) ; par défaut, la phrase choisit : « une gourde » → catégorie, « ma gourde » → "
+        "photos de data/ref s'il y en a",
+    )
+    ap.add_argument(
+        "--photos",
+        action="store_true",
+        help="force la reconnaissance de l'objet personnel sur ses photos (data/ref) et sa "
+        "couleur, quelle que soit la phrase",
     )
     ap.add_argument(
         "--command",
@@ -400,6 +407,8 @@ def main(argv=None) -> dict:
     ov["command.mode"] = mode
     if args.demo:
         ov["reid.text_only"] = True
+    if args.photos:
+        ov["reid.text_only"] = False
     raw = load_raw(overrides=ov or None)
     # config sans fiche cible : base des cibles choisies à la voix (voir perception.target)
     raw["_raw_base"] = load_raw(overrides={k: v for k, v in ov.items() if k != "target.query"})

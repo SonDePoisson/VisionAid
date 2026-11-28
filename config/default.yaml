@@ -11,9 +11,11 @@ paths:
 target:
   name: gourde
   spoken: la gourde       # nom prononcé dans les annonces (remplacé par la fiche cible)
+  spoken_category: ""     # n'importe quel objet de la catégorie (« une gourde ou une bouteille »)
   plural: false
   height_m: 0.25          # hauteur réelle de la gourde (contrôle d'échelle)
   query: null             # prompt fixe (« où sont mes clés ») ; résolu via config/targets/*.yaml
+  mode: null              # photos (« ma gourde » + photos dans data/ref) | category ; fixé par la phrase
   sheets_dir: config/targets
 
 video:
@@ -46,6 +48,7 @@ detector:
   negative_prompts: ["cup", "bottle", "chair", "bag", "box"]
   conf: 0.10
   iou: 0.5
+  merge_iou: 0.5          # une seule boîte par objet entre les prompts de la cible (voir DECISIONS)
   imgsz: 640
   use_visual_prompt: false
 
@@ -82,6 +85,18 @@ tracker:
   lost_frames: 10
   max_age_frames: 30
   score_ema: 0.5
+  gate_min_px: 40           # porte d'association d'au moins 40 px (objet lointain + téléphone qui bouge)
+  established_bonus: 0.3    # à coût voisin, la détection va à la piste confirmée / ancienne
+  # mode catégorie (cible reconnue par son nom, sans photo) : preuves cumulées
+  category_floor_ratio: 0.6 # une détection apporte (confiance − 0,6 × reid.textonly_conf)…
+  category_decay: 0.9       # …la somme fuit de 10 % par image…
+  category_miss_decay: 0.85 # …et de 15 % par image sans détection…
+  category_confirm: 0.9     # …confirmée à 0,9 : 2 images à 0,7 ; jamais sous ~0,30 de confiance
+  # mode photos (« ma gourde » avec ses photos) : la ReID ne juge pas un objet de < ~80 px
+  photo_early_candidate: true # objet de la catégorie trop petit pour la ReID : « probable » sur les preuves de détection…
+  photo_verify_px: 80       # …la ReID tranche dès qu'il fait ≥ 80 px de haut (fiable : 77-97 % au-dessus du seuil)…
+  photo_verify_frames: 3    # …3 images d'affilée sous le seuil « probable » à cette taille : pas le sien
+  photo_early_min_color: 0.5 # …et part couleur lissée ≥ 0,5 (réglé sur 4 sessions, voir DECISIONS phase 32)
 
 depth:
   backend: auto           # auto | da3metric | da3small | dav2_indoor | stub

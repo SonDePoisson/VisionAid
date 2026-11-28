@@ -49,7 +49,7 @@ def test_spoken_request_then_announcements(tmp_path):
     assert [h["action"] for h in fp["heard"]] == ["unknown", "search"]
     sp = fp["speech"]
     assert any(t.startswith("Je n'ai pas compris") for t in sp)
-    i = next(k for k, t in enumerate(sp) if t.startswith("Je cherche la gourde"))
+    i = next(k for k, t in enumerate(sp) if "cherche" in t and "gourde" in t)
     assert any("gourde est" in t for t in sp[i + 1 :]), sp
     # avant la demande : silence (IDLE), ensuite recherche puis guidage
     modes = s["guidance"]["modes"]

@@ -57,7 +57,12 @@ uv run python -m visionaid.apps.run_phone --record cles_essai2 --target "où son
 | `--rerun file` | fichier seul, sans fenêtre |
 | `--rerun off` | rien |
 | `--duration 60` | arrêt automatique après 60 s |
-| `--demo` | démo : une seule bouteille dans la pièce, la gourde est reconnue dès sa détection (pas de photos de référence ni de couleur) |
+| `--photos` | force la reconnaissance de l'objet personnel sur ses photos (`data/ref`), quelle que soit la phrase |
+| `--demo` | force le mode catégorie (n'importe quel objet de la catégorie), quelle que soit la phrase |
+
+Sans ces options, la phrase choisit le mode :
+- « je cherche **une** gourde », « une bouteille » : n'importe quelle gourde ou bouteille ;
+- « où est **ma** gourde » : sa gourde s'il y a des photos `data/ref/gourde_*.jpg`, sinon n'importe quelle gourde. La voix le dit : « Je n'ai pas de photo de ta gourde, je cherche une gourde ou une bouteille ».
 | `--depth-width 364` | profondeur plus rapide (−35 % de latence), mais guidage moins précis |
 
 ### Demande à la voix (« je cherche ma gourde »)
@@ -215,6 +220,21 @@ uv run python -m visionaid.apps.diag_path --compare outputs/diag_avant outputs/d
 ```
 ```bash
 open outputs/diag/comparaison.png
+```
+
+### Diagnostic de la reconnaissance de l'objet
+
+Pour chaque session « gourde » : l'instant où la gourde est vue pour la première fois, l'instant où elle est reconnue, la part des images où elle est visible et reconnue (rappel), les images où la cible est un autre objet, et les changements de piste. Voir `docs/analyse_detection.md`.
+```bash
+uv run python -m visionaid.apps.diag_detection --all --out outputs/diag_detection
+```
+Même mesure en reconnaissance par photos (objet personnel) :
+```bash
+uv run python -m visionaid.apps.diag_detection --all --out outputs/diag_det_photos --set reid.text_only=false
+```
+Comparer deux mesures :
+```bash
+uv run python -m visionaid.apps.diag_detection --compare outputs/diag_det_avant_demo outputs/diag_detection
 ```
 
 ---

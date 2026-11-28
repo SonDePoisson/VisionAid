@@ -1,13 +1,20 @@
-# Fiche cible : gourde grise et orange (référence de la phase 1, calibrée en phase 3)
+# Fiche cible : gourde ou bouteille.
+# « une gourde », « une bouteille » : n'importe laquelle (mode catégorie).
+# « ma gourde » : celle des photos de data/ref/gourde_*.jpg s'il y en a (ReID, couleur, seuil
+# calibré en phase 3), sinon n'importe laquelle (voir perception.target.search_mode).
 name: gourde
 label: ma gourde
 spoken: la gourde          # nom prononcé dans les annonces
+spoken_category: une gourde ou une bouteille  # « je cherche une gourde » (n'importe laquelle)
 plural: false
 phrases:
   - où est ma gourde
   - ma gourde
   - gourde
   - bouteille d'eau
+  - bouteille
+  - une gourde
+  - une bouteille
   - trouve ma gourde
 # surcharges de config/default.yaml appliquées quand cette cible est choisie
 overrides:

@@ -30,6 +30,46 @@ def subset(d: Detections, idx) -> Detections:
     )
 
 
+def duplicate_keep(boxes, priority, iou: float = 0.5, inside: float = 0.8) -> list[int]:
+    """Indices (triés) des boîtes gardées : une par objet, la plus prioritaire.
+
+    Une boîte est un doublon si IoU ≥ `iou` avec une boîte gardée, ou si elle y est incluse à
+    `inside` (bouchon seul dans la bouteille entière).
+    """
+    b = np.asarray(boxes, np.float64).reshape(-1, 4)
+    n = len(b)
+    if n < 2:
+        return list(range(n))
+    area = np.maximum((b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1]), 1e-9)
+    keep: list[int] = []
+    for i in np.argsort(-np.asarray(priority, np.float64), kind="stable"):
+        dup = False
+        for j in keep:
+            w = min(b[i, 2], b[j, 2]) - max(b[i, 0], b[j, 0])
+            h = min(b[i, 3], b[j, 3]) - max(b[i, 1], b[j, 1])
+            inter = max(w, 0.0) * max(h, 0.0)
+            if (
+                inter / (area[i] + area[j] - inter) >= iou
+                or inter / min(area[i], area[j]) >= inside
+            ):
+                dup = True
+                break
+        if not dup:
+            keep.append(int(i))
+    return sorted(keep)
+
+
+def merge_duplicates(d: Detections, iou: float = 0.5, inside: float = 0.8) -> Detections:
+    """Une seule boîte par objet parmi les prompts de la cible (la plus sûre pour le détecteur).
+
+    Le détecteur rend souvent deux boîtes pour le même objet, en général avec la même étiquette
+    (« bottle »). Chaque doublon devenait une piste qui pouvait voler la
+    détection de la cible (essais du 22/11 : 25 à 95 % des images à plusieurs boîtes).
+    """
+    keep = duplicate_keep(d.boxes, d.scores, iou, inside)
+    return d if len(keep) == len(d.boxes) else subset(d, keep)
+
+
 def _empty(t: float, idx: int) -> Detections:
     return Detections(t, idx, np.zeros((0, 4), np.float32), np.zeros(0, np.float32), [])
 
@@ -76,12 +116,13 @@ class PerceptionBlock:
                 reid, _rc, detector = build_reid(cfg, detector)
             self.detector = detector
             self.reid = reid
-            self.tracker = TargetTracker(cfg, reid.threshold)
+            self.tracker = TargetTracker(
+                cfg, reid.threshold, category=bool(getattr(reid, "text_only", False))
+            )
             self.target_prompts = list(
                 getattr(detector, "prompts", None) or cfg.detector.text_prompts
             )
-            name = str(getattr(cfg.target, "name", "cible"))
-            self._targets[name] = (cfg, reid, self.target_prompts)
+            self._targets[self._key(cfg)] = (cfg, reid, self.target_prompts)
         else:
             if detector is None:
                 from visionaid.perception.detector import YoloDetector
@@ -94,6 +135,12 @@ class PerceptionBlock:
         self._apply_prompts()
 
     # ------------------------------------------------------------------ cible
+    @staticmethod
+    def _key(cfg) -> str:
+        """Clé du cache des cibles : « ma gourde » (photos) et « une gourde » ont chacune la leur."""
+        name = str(getattr(cfg.target, "name", "cible"))
+        return f"{name}:{'category' if getattr(cfg.reid, 'text_only', False) else 'photos'}"
+
     @staticmethod
     def _build_reid(cfg, detector):
         from visionaid.apps.calibrate_reid import build_reid
@@ -113,7 +160,7 @@ class PerceptionBlock:
         """Nouvelle cible (config avec la fiche appliquée). La ReID de chaque cible est gardée."""
         from visionaid.perception.tracker import TargetTracker
 
-        name = str(getattr(cfg.target, "name", "cible"))
+        name = self._key(cfg)
         det = self.detector
         if name not in self._targets:
             prompts = list(cfg.detector.text_prompts)
@@ -131,7 +178,9 @@ class PerceptionBlock:
         self.cfg = cfg_t
         self.reid = reid
         self.target_prompts = list(prompts)
-        self.tracker = TargetTracker(cfg_t, reid.threshold)
+        self.tracker = TargetTracker(
+            cfg_t, reid.threshold, category=bool(getattr(reid, "text_only", False))
+        )
         self.target_id = int(target_id)
         self._apply_prompts()
 
@@ -164,6 +213,10 @@ class PerceptionBlock:
         self.last_furniture = fur
         if fur_idx or len(tgt_idx) != len(d.boxes):
             d = subset(d, tgt_idx)
+        miou = float(getattr(self.cfg.detector, "merge_iou", 0.5))
+        photos = self.reid is not None and not getattr(self.reid, "text_only", False)
+        if not photos:  # mode catégorie : le doublon gardé est le plus sûr pour le détecteur
+            d = merge_duplicates(d, miou)
         if self.reid is None:
             d = _empty(frame.t, frame.frame_idx) if len(d.boxes) else d
         else:
@@ -175,6 +228,14 @@ class PerceptionBlock:
             else:
                 scores = self.reid.score_detections(frame.image, d.boxes, d.masks)
             colors = getattr(self.reid, "last_color", None) if len(d.boxes) else None
+            if photos and len(d.boxes) > 1:
+                # mode photos : le doublon gardé est celui que la ReID reconnaît le mieux (la
+                # boîte la plus sûre pour le détecteur n'est pas forcément la mieux cadrée)
+                keep = duplicate_keep(d.boxes, scores, miou)
+                if len(keep) < len(d.boxes):
+                    d = subset(d, keep)
+                    scores = np.asarray(scores)[keep]
+                    colors = None if colors is None else np.asarray(colors)[keep]
             d = self.tracker.update(d, scores, colors)
         d.target_id = self.target_id
         # meubles rangés aussi sur l'objet (cache du mode offline) ; hors champs du message bus

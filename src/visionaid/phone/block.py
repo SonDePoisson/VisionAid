@@ -127,7 +127,7 @@ class CommandDesk:
     def submit(self, texts: list[str], source: str = "") -> None:
         """Phrase(s) reconnue(s) → nouvelle demande."""
         from visionaid.bus.messages import VoiceCommand
-        from visionaid.perception.target import parse_command
+        from visionaid.perception.target import command_query, parse_command
 
         texts = [t.strip() for t in texts if t and t.strip()]
         action, sheet = parse_command(texts, self.sheets_dir)
@@ -142,9 +142,9 @@ class CommandDesk:
                 id=self.id,
                 action=action,
                 text=text,
-                # phrase qui désigne sûrement la fiche (la reconnaissance a pu retenir une
-                # autre transcription que la première)
-                query=sheet.phrases[0] if sheet is not None else "",
+                # nom de la fiche (la reconnaissance a pu retenir une autre transcription que la
+                # première), avec « ma » si la personne l'a dit : choisit photos ou catégorie
+                query=command_query(texts, sheet) if sheet is not None else "",
                 target=sheet.name if sheet is not None else "",
                 spoken=sheet.spoken if sheet is not None else "",
                 plural=bool(sheet.plural) if sheet is not None else False,

@@ -283,6 +283,15 @@ class Narrator:
                 )
         self.spoken = spoken
         self.plural = plural
+        # mode de recherche (perception.target.search_mode) : « ma gourde » sur photos, ou une
+        # gourde quelconque ; la personne a-t-elle dit « ma » ?
+        t = getattr(cfg, "target", None)
+        self.mode = str(getattr(t, "mode", "") or "")
+        query = str(getattr(t, "query", "") or "")
+        from visionaid.perception.target import is_personal
+
+        self.personal = bool(query) and is_personal(query)
+        self.spoken_category = str(getattr(t, "spoken_category", "") or "")
         self.out = speech if speech is not None else SpeechQueue(self.hold)
         self.t_known: float | None = None
         self.found_pos: np.ndarray | None = None
@@ -307,7 +316,17 @@ class Narrator:
         return "sont" if self.plural else "est"
 
     def start_phrase(self) -> str:
-        return f"Je cherche {self.spoken}. Tourne lentement sur toi-même."
+        from visionaid.perception.target import indefinite, yours
+
+        turn = "Tourne lentement sur toi-même."
+        if self.mode == "photos":
+            return f"Je cherche {yours(self.spoken)}. {turn}"
+        if self.mode == "category":
+            what = self.spoken_category or indefinite(self.spoken)
+            if self.personal:  # « ma gourde » sans photo : on le dit, et on cherche une gourde
+                return f"Je n'ai pas de photo de {yours(self.spoken)}, je cherche {what}. {turn}"
+            return f"Je cherche {what}. {turn}"
+        return f"Je cherche {self.spoken}. {turn}"
 
     def found_phrase(self, T_head, obj_xyz, path, cm, lms, candidate: bool = False) -> str:
         user = T_head[:2, 3]

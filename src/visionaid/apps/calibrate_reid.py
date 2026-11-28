@@ -156,7 +156,12 @@ def main(argv: list[str] | None = None) -> dict:
         help="vidéo ou session d'où tirer les négatifs (défaut : vidéo)",
     )
     args = ap.parse_args(argv)
-    cfg = load_config(args.config, {"target.query": args.target} if args.target else None)
+    # calibration de la reconnaissance par photos (objet personnel), même si la fiche est en
+    # mode catégorie par défaut
+    ov = {"reid.text_only": False}
+    if args.target:
+        ov["target.query"] = args.target
+    cfg = load_config(args.config, ov)
     reid, rc, _det = build_reid(cfg)
     if getattr(reid, "text_only", False):
         raise SystemExit(
