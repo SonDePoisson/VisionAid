@@ -17,6 +17,7 @@ from visionaid.bus.messages import Landmarks
 # familles : une table vue comme « desk » puis « table » reste le même meuble
 GROUPS = {
     "table": "table",
+    "dining table": "table",
     "coffee table": "table",
     "desk": "table",
     "kitchen counter": "table",

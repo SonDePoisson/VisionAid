@@ -148,8 +148,18 @@ class PerceptionBlock:
         return build_reid(cfg, detector)[0]
 
     def _apply_prompts(self) -> None:
-        """Vocabulaire du détecteur : cible + meubles (si le modèle le permet)."""
-        fur = [p for p in self.furniture_prompts if p not in self.target_prompts]
+        """Vocabulaire du détecteur : cible + meubles (si le modèle le permet).
+
+        Le détecteur donne une seule étiquette par boîte : un meuble voisin de la cible lui prend
+        ses détections (« chair » et « sofa » captent le fauteuil). La fiche peut donc retirer des
+        meubles de la passe (`detector.exclude_furniture`) tant qu'elle est la cible.
+        """
+        excl = set()
+        if self.target_prompts:
+            excl = set(getattr(self.cfg.detector, "exclude_furniture", None) or [])
+        fur = [
+            p for p in self.furniture_prompts if p not in self.target_prompts and p not in excl
+        ]
         ok = False
         if hasattr(self.detector, "set_prompts") and (self.target_prompts or fur):
             ok = bool(self.detector.set_prompts(self.target_prompts + fur))

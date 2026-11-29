@@ -208,3 +208,36 @@ def test_voice_command_keeps_possessive(tmp_path, texts, query, mode_with_photos
         (tmp_path / name).write_bytes(b"jpg")
     cfg = load_config_for_target(q, overrides={"paths.ref_dir": str(tmp_path)})
     assert cfg.target.name == sheet.name and cfg.target.mode == mode_with_photos
+
+
+def test_table_sheet_uses_words_that_fire():
+    """« table » seul ne sort jamais avec YOLOE : la fiche porte « dining table », « desk »…"""
+    from visionaid.perception.target import load_config_for_target
+
+    cfg = load_config_for_target("où est la table")
+    assert cfg.target.name == "table"
+    assert {"dining table", "coffee table", "desk"} <= set(cfg.detector.text_prompts)
+    assert "table" not in load_config().landmarks.prompts
+
+
+def test_target_removes_competing_furniture_from_the_pass():
+    """Fauteuil cherché : « chair » et « sofa » sortent de la passe (ils captaient le fauteuil)."""
+    from visionaid.perception.pipeline import PerceptionBlock
+    from visionaid.perception.reid import TextOnlyReID
+    from visionaid.perception.target import load_config_for_target
+
+    class Det(StubDetector):
+        prompts = []
+
+        def set_prompts(self, p):
+            self.prompts = list(p)
+            return True
+
+    cfg = load_config_for_target("où est le fauteuil")
+    det = Det()
+    blk = PerceptionBlock(cfg, detector=det, reid=TextOnlyReID(cfg))
+    assert "armchair" in det.prompts
+    assert "chair" not in det.prompts and "sofa" not in det.prompts
+    assert "dining table" in det.prompts  # les autres meubles restent
+    blk.clear_target(1)  # plus de cible : tous les meubles reviennent
+    assert {"chair", "sofa", "armchair"} <= set(det.prompts)

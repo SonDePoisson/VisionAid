@@ -24,6 +24,7 @@ import numpy as np
 # prompt du détecteur → (nom, genre) ; genre « m », « f » ou « e » (élision : l'étagère)
 FR_NOUNS = {
     "table": ("table", "f"),
+    "dining table": ("table", "f"),
     "coffee table": ("table basse", "f"),
     "desk": ("bureau", "m"),
     "kitchen counter": ("plan de travail", "m"),

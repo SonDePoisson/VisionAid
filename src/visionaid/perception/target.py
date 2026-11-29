@@ -146,6 +146,8 @@ def load_vocabulary(path: str | Path | None = None) -> list[TargetSheet]:
             "detector": {
                 "text_prompts": [str(e) for e in y["en"]],
                 "negative_prompts": [],
+                # meubles du guidage retirés de la passe : ils captent l'objet (`sans`)
+                "exclude_furniture": [str(e) for e in y.get("sans", [])],
             },
             # photos data/ref/<nom>_*.jpg si on en dépose ; sinon reconnu par le texte seul
             "paths": {"ref_glob": f"{name}_*.jpg"},

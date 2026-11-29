@@ -212,7 +212,7 @@ def test_perception_splits_furniture_and_switches_target():
     cfg = _to_dataclass("config", raw)
     items = [
         (np.array([10, 10, 40, 60]), 0.9, "bottle"),
-        (np.array([50, 50, 200, 150]), 0.8, "table"),
+        (np.array([50, 50, 200, 150]), 0.8, "dining table"),
         (np.array([0, 100, 30, 150]), 0.2, "chair"),  # trop peu sûr : ignoré
     ]
     det = StubDetector(fn=lambda img, k: items)
@@ -221,12 +221,12 @@ def test_perception_splits_furniture_and_switches_target():
     )
     f = Frame(0.0, 0, np.zeros((200, 240, 3), np.uint8))
     d = blk(f)
-    assert len(d.boxes) == 0 and blk.last_furniture.labels == ["table"]
+    assert len(d.boxes) == 0 and blk.last_furniture.labels == ["dining table"]
     blk.set_target(_to_dataclass("config", target_raw(raw, "je cherche mes clés")), 3)
     assert blk.cfg.target.name == "cles" and blk.target_id == 3
     out = blk.process({"frame": f})
     assert out["detections"].labels == ["bottle"] and out["detections"].target_id == 3
-    assert out["furniture"].labels == ["table"] and out["furniture"].masks.dtype == np.uint8
+    assert out["furniture"].labels == ["dining table"] and out["furniture"].masks.dtype == np.uint8
     blk.clear_target(4)
     assert len(blk(f).boxes) == 0
 

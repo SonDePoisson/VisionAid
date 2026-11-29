@@ -10,6 +10,8 @@
 #   en   : mots du détecteur (anglais)
 #   fem  : féminin, à préciser seulement après « l' » ou « les »
 #   conf : confiance minimale de détection (défaut : 0.30)
+#   sans : meubles du guidage à retirer de la passe quand on cherche cet objet (le détecteur ne
+#          donne qu'une étiquette par boîte : « chair » et « sofa » prenaient le fauteuil)
 
 telecommande: {dit: la télécommande, mots: [zapette], en: [remote control, tv remote]}
 telephone: {dit: le téléphone, mots: [portable, smartphone, iphone, mobile], en: [cell phone, smartphone]}
@@ -66,9 +68,11 @@ pomme: {dit: la pomme, en: [apple]}
 banane: {dit: la banane, en: [banana]}
 television: {dit: la télévision, mots: [télé, tv], en: [television, tv]}
 chaise: {dit: la chaise, en: [chair]}
-fauteuil: {dit: le fauteuil, en: [armchair]}
+fauteuil: {dit: le fauteuil, en: [armchair], sans: [chair, sofa]}
 canape: {dit: le canapé, en: [couch, sofa]}
-table: {dit: la table, en: [table]}
+# « table » seul ne sort jamais avec YOLOE (mesuré sur 181 images, 29/11) ; « coffee table »,
+# « desk » et « dining table » sortent : 188 détections, toutes des tables
+table: {dit: la table, mots: [table basse, bureau], en: [dining table, coffee table, desk, table]}
 lit: {dit: le lit, en: [bed]}
 poubelle: {dit: la poubelle, en: [trash can]}
 porte: {dit: la porte, en: [door]}
