@@ -35,15 +35,23 @@ def _setup_frozen_env() -> None:
     home.mkdir(parents=True, exist_ok=True)
     for d in ("numba", "ultralytics", "matplotlib"):
         (cache / d).mkdir(parents=True, exist_ok=True)
-    # Sans console (Windows, Mac lancé depuis le Finder), stdout/stderr valent None : le journal
-    # va dans un fichier, utile en cas de problème.
-    if sys.stdout is None or sys.stderr is None:
+
+    # Sans console, le journal va dans un fichier, utile en cas de problème. Sous Windows,
+    # stdout/stderr valent None ; sur Mac lancé depuis le Finder, ils existent mais vont vers
+    # /dev/null (aucun journal n'était écrit, 29/11) : seul un vrai terminal garde la console.
+    def _no_console(f) -> bool:
+        try:
+            return f is None or not f.isatty()
+        except (AttributeError, ValueError):
+            return True
+
+    if _no_console(sys.stdout) or _no_console(sys.stderr):
         logs = home / "logs"
         logs.mkdir(parents=True, exist_ok=True)
         fh = open(logs / "visionaid.log", "a", buffering=1, encoding="utf-8")  # noqa: SIM115
-        if sys.stdout is None:
+        if _no_console(sys.stdout):
             sys.stdout = fh
-        if sys.stderr is None:
+        if _no_console(sys.stderr):
             sys.stderr = fh
     # Lancé depuis le Finder / le menu Démarrer : le répertoire courant peut être « / »
     try:
@@ -110,6 +118,22 @@ def self_test() -> int:
             pipeline,
         )
 
+    def pyav() -> None:
+        # décode un vrai fichier (WAV en mémoire) comme la voix envoyée par le téléphone
+        import io
+        import wave
+
+        from visionaid.phone.stt import decode_audio
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(48000)
+            w.writeframes((np.sin(np.arange(4800) / 10) * 8000).astype(np.int16).tobytes())
+        pcm = decode_audio(buf.getvalue())
+        assert 1500 < len(pcm) < 1700, len(pcm)  # 0,1 s à 16 kHz
+
     checks = {
         "torch": lambda: importlib.import_module("torch").zeros(2).sum(),
         "cv2": lambda: importlib.import_module("cv2"),
@@ -119,6 +143,7 @@ def self_test() -> int:
         "pocket_tts": lambda: importlib.import_module("pocket_tts"),
         "webview": lambda: importlib.import_module("webview"),
         "zeroconf": lambda: importlib.import_module("zeroconf"),
+        "voix (PyAV)": pyav,
         "ressources": lambda: importlib.import_module("visionaid.utils.config").load_raw(),
         "graphe": lambda: importlib.import_module("visionaid.apps.live_blocks"),
     }

@@ -40,7 +40,8 @@ binaries = []
 hiddenimports = collect_submodules("visionaid")
 
 # Bibliothèques qui chargent des fichiers de données ou des modules à la demande
-for name in ("ultralytics", "pocket_tts", "webview", "zeroconf", "qrcode"):
+# av : décodage de la voix envoyée par le téléphone (bibliothèques ffmpeg embarquées)
+for name in ("ultralytics", "pocket_tts", "webview", "zeroconf", "qrcode", "av"):
     try:
         d, b, h = collect_all(name)
     except Exception as e:  # noqa: BLE001 - paquet absent sur cette plateforme
