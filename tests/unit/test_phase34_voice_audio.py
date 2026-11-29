@@ -67,3 +67,52 @@ def test_unreadable_audio_gives_empty_text():
     s.pipe = lambda inp, **kw: {"text": "ne doit pas être appelé"}
     s._ready.set()
     assert s.transcribe(b"pas du son", "audio/mp4") == ""
+
+
+def _child_logs():
+    from visionaid.utils.logging import get_logger
+
+    get_logger("stt").info("Transcrit : « je cherche mes lunettes »")
+
+
+def test_installed_app_log_includes_child_processes(tmp_path):
+    """Sans terminal (Finder), les processus du guidage écrivent aussi dans le journal (29/11)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    entry = Path(__file__).parents[2] / "packaging" / "entry.py"
+    code = f"""
+import importlib.util, multiprocessing as mp, sys
+sys.path.insert(0, {str(Path(__file__).parent)!r})
+spec = importlib.util.spec_from_file_location("entry", {str(entry)!r})
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m._setup_frozen_env()
+from test_phase34_voice_audio import _child_logs
+if __name__ == "__main__":
+    p = mp.get_context("spawn").Process(target=_child_logs); p.start(); p.join()
+"""
+    script = tmp_path / "run.py"
+    script.write_text(code)
+    env = dict(os.environ, VISIONAID_HOME=str(tmp_path / "home"))
+    subprocess.run(
+        [sys.executable, str(script)],
+        env=env,
+        stdout=subprocess.DEVNULL,  # comme une application lancée depuis le Finder
+        stderr=subprocess.DEVNULL,
+        timeout=120,
+        check=True,
+    )
+    log = (tmp_path / "home" / "logs" / "visionaid.log").read_text(encoding="utf-8")
+    assert "je cherche mes lunettes" in log
+
+
+def test_glasses_sheet_uses_the_word_that_fires():
+    """Seul « glasses case » sortait sur de vraies lunettes posées (essai du 29/11)."""
+    from visionaid.perception.target import load_config_for_target
+
+    cfg = load_config_for_target("je cherche des lunettes")
+    assert cfg.target.name == "lunettes"
+    assert "glasses case" in cfg.detector.text_prompts
+    assert cfg.reid.textonly_conf == pytest.approx(0.45)

@@ -18,6 +18,31 @@ import os
 import sys
 
 
+def _no_console(f) -> bool:
+    """Pas de vrai terminal : None (Windows), ou /dev/null (Mac lancé depuis le Finder)."""
+    try:
+        return f is None or not f.isatty()
+    except (AttributeError, ValueError):
+        return True
+
+
+def _send_output_to(fh) -> None:
+    """Sorties sans terminal → journal, au niveau Python **et** des descripteurs 1 et 2.
+
+    Le guidage tourne dans des processus séparés : ils héritent des descripteurs du système, pas
+    des objets `sys.stdout` / `sys.stderr`. Sans `dup2`, seul le processus principal écrivait
+    dans le journal ; les demandes entendues et les détections n'y figuraient pas (29/11).
+    """
+    for fd, name in ((1, "stdout"), (2, "stderr")):
+        if not _no_console(getattr(sys, name)):
+            continue
+        try:
+            os.dup2(fh.fileno(), fd)
+        except OSError:
+            pass
+        setattr(sys, name, fh)
+
+
 def _setup_frozen_env() -> None:
     from visionaid.utils.config import user_dir
 
@@ -39,20 +64,11 @@ def _setup_frozen_env() -> None:
     # Sans console, le journal va dans un fichier, utile en cas de problème. Sous Windows,
     # stdout/stderr valent None ; sur Mac lancé depuis le Finder, ils existent mais vont vers
     # /dev/null (aucun journal n'était écrit, 29/11) : seul un vrai terminal garde la console.
-    def _no_console(f) -> bool:
-        try:
-            return f is None or not f.isatty()
-        except (AttributeError, ValueError):
-            return True
-
     if _no_console(sys.stdout) or _no_console(sys.stderr):
         logs = home / "logs"
         logs.mkdir(parents=True, exist_ok=True)
         fh = open(logs / "visionaid.log", "a", buffering=1, encoding="utf-8")  # noqa: SIM115
-        if _no_console(sys.stdout):
-            sys.stdout = fh
-        if _no_console(sys.stderr):
-            sys.stderr = fh
+        _send_output_to(fh)
     # Lancé depuis le Finder / le menu Démarrer : le répertoire courant peut être « / »
     try:
         os.chdir(home)

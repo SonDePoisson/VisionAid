@@ -15,7 +15,10 @@
 
 telecommande: {dit: la télécommande, mots: [zapette], en: [remote control, tv remote]}
 telephone: {dit: le téléphone, mots: [portable, smartphone, iphone, mobile], en: [cell phone, smartphone]}
-lunettes: {dit: les lunettes, fem: true, en: [eyeglasses, glasses, sunglasses]}
+# lunettes : seul « glasses case » sort sur de vraies lunettes posées (0,48-0,72, essai du 29/11) ;
+# seuil 0,45 car « glasses » et « glasses case » donnent aussi des visages, un câble, un téléphone
+# (0,31-0,53, sessions du 21-22/11)
+lunettes: {dit: les lunettes, fem: true, en: [eyeglasses, glasses, sunglasses, glasses case], conf: 0.45}
 portefeuille: {dit: le portefeuille, mots: [porte monnaie, porte-monnaie], en: [wallet, purse]}
 sac_a_dos: {dit: le sac à dos, mots: [cartable], en: [backpack]}
 sac: {dit: le sac, mots: [sac à main, sacoche], en: [handbag, bag]}
